@@ -1,0 +1,12 @@
+# local environment
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+
+# downloaded on first run
+pose_landmarker_lite.task
+
+# personal: photos and logs stay on your machine
+snapshot.jpg
+*.log
