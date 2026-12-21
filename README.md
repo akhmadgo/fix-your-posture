@@ -27,7 +27,8 @@ macOS notification when your head has been forward for about a minute.
    Bluetooth on for both devices (that's what Continuity Camera needs).
 2. In Terminal:
    ```
-   cd posture-coach
+   git clone https://github.com/akhmadgo/fix-your-posture.git
+   cd fix-your-posture
    python3 -m venv .venv && source .venv/bin/activate
    pip install -r requirements.txt
    python posture_coach.py --list-cameras
@@ -54,3 +55,7 @@ notification may ask permission too (it shows up as Script Editor).
 | `--hold` | 60 | seconds of slouching before a nudge |
 | `--cooldown` | 300 | minimum seconds between nudges |
 | `--fps` | 5 | frames analysed per second (lower = less CPU) |
+
+## License
+
+MIT
