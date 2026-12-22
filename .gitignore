@@ -10,3 +10,9 @@ pose_landmarker_lite.task
 # personal: photos and logs stay on your machine
 snapshot.jpg
 *.log
+
+# personal: posture photos, daily logs and your measurements
+captures/
+logs/
+accuracy_report.json
+verify_report.json

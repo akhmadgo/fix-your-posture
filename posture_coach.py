@@ -32,6 +32,8 @@ MODEL_URL = (
 )
 MODEL_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pose_landmarker_lite.task")
 
+MAX_NECK = 60  # degrees; anything steeper is a false detection or you're out of your seat
+
 # MediaPipe pose landmark indices
 L_EAR, R_EAR, L_SH, R_SH, L_HIP, R_HIP = 7, 8, 11, 12, 23, 24
 
@@ -80,15 +82,19 @@ POPUP = "Fix your posture"
 
 
 def show_popup(frame, neck, target, limit, first):
-    """Live view that shrinks as the neck angle returns from limit to target."""
+    """Fixed-size live view; a bar shrinks as the neck angle returns from limit to target."""
     left = 1.0 if neck is None else min(max((neck - target) / max(limit - target, 1e-6), 0.0), 1.0)
     h, w = frame.shape[:2]
-    width = int(360 + 440 * left)
-    img = cv2.resize(frame, (width, int(h * width / w)))
+    img = cv2.resize(frame, (800, int(h * 800 / w)))
     color = (40, 40, 230) if left >= 1 else (0, 165, 255) if left > 0 else (80, 180, 80)
-    text = "Sit tall" if left >= 1 else "Keep going" if left > 0 else "Hold it"
+    text = "Sit tall" if left >= 1 else "Keep going" if left > 0 else "Good form"
     cv2.rectangle(img, (0, 0), (img.shape[1] - 1, img.shape[0] - 1), color, 12)
     cv2.putText(img, text, (24, 48), cv2.FONT_HERSHEY_SIMPLEX, 1.0, color, 3)
+    if neck is not None:
+        cv2.putText(img, f"neck {neck:.0f} deg", (24, 90), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2)
+    bar_y = img.shape[0] - 40
+    cv2.rectangle(img, (24, bar_y), (776, bar_y + 16), (60, 60, 60), -1)
+    cv2.rectangle(img, (24, bar_y), (24 + int(752 * left), bar_y + 16), color, -1)
     if first:
         cv2.namedWindow(POPUP, cv2.WINDOW_AUTOSIZE)
     cv2.imshow(POPUP, img)
@@ -96,6 +102,20 @@ def show_popup(frame, neck, target, limit, first):
         cv2.moveWindow(POPUP, 40, 60)
         cv2.setWindowProperty(POPUP, cv2.WND_PROP_TOPMOST, 1)
     cv2.waitKey(1)
+
+
+def save_capture(folder, frame, kind, neck):
+    """Save one annotated photo to folder/YYYY-MM-DD/HHMMSS_kind_neckN.jpg, private to this user."""
+    day = os.path.join(folder, time.strftime("%Y-%m-%d"))
+    os.makedirs(day, mode=0o700, exist_ok=True)
+    h, w = frame.shape[:2]
+    img = cv2.resize(frame, (960, int(h * 960 / w)))
+    label = f"{time.strftime('%Y-%m-%d %H:%M:%S')}  {kind}" + ("" if neck is None else f"  neck {neck:.0f} deg")
+    cv2.putText(img, label, (16, 36), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2)
+    path = os.path.join(day, f"{time.strftime('%H%M%S')}_{kind}" + ("" if neck is None else f"_neck{neck:.0f}") + ".jpg")
+    if cv2.imwrite(path, img, [cv2.IMWRITE_JPEG_QUALITY, 80]):
+        os.chmod(path, 0o600)
+        print(f"[{time.strftime('%H:%M:%S')}] saved {path}")
 
 
 def close_popup():
@@ -108,12 +128,19 @@ def main():
     ap.add_argument("--camera", type=int, default=0, help="camera index (see --list-cameras)")
     ap.add_argument("--list-cameras", action="store_true")
     ap.add_argument("--preview", action="store_true", help="show a window with the tracking overlay")
-    ap.add_argument("--popup", action="store_true", help="on each nudge, show a live view until you sit up")
+    ap.add_argument("--popup", action="store_true", help="on each nudge, also show a live view until you sit up")
+    ap.add_argument("--linger", type=float, default=8, help="seconds the popup stays after you sit up")
     ap.add_argument("--slack", type=float, default=12, help="degrees past your baseline that count as slouching")
     ap.add_argument("--hold", type=float, default=60, help="seconds of slouching before a nudge")
     ap.add_argument("--cooldown", type=float, default=300, help="min seconds between nudges")
     ap.add_argument("--calibrate", type=float, default=8, help="seconds to sit up straight at start")
     ap.add_argument("--baseline", type=float, help="known upright neck angle in degrees; skips calibration")
+    ap.add_argument("--break-after", type=float, default=45, help="minutes of sitting before a break reminder (0 = off)")
+    ap.add_argument("--break-min", type=float, default=2, help="minutes out of view that count as a break")
+    ap.add_argument("--break-repeat", type=float, default=10, help="minutes between break reminders until you take one")
+    ap.add_argument("--captures", help="folder for posture photos: one on each ping (bad), one when you correct (good), plus regular samples")
+    ap.add_argument("--sample-every", type=float, default=15, help="minutes between regular sample photos (with --captures; 0 = off)")
+    ap.add_argument("--trace", help="write every decision (time, status, angle, popup, event) to this CSV file")
     ap.add_argument("--fps", type=float, default=5, help="frames analysed per second")
     args = ap.parse_args()
 
@@ -148,6 +175,12 @@ def main():
     good_since = None
     last_seen = 0.0
     last_print = 0.0
+    trace_path = time.strftime(args.trace) if args.trace else None  # e.g. logs/%Y-%m-%d.csv
+    if trace_path and os.path.dirname(trace_path):
+        os.makedirs(os.path.dirname(trace_path), exist_ok=True)
+    trace = open(trace_path, "a", buffering=1) if trace_path else None
+    last_sample = time.monotonic()
+    sitting_since, last_break_nudge = None, None
     frame_gap = 1.0 / args.fps
     last_frame = 0.0
 
@@ -161,8 +194,12 @@ def main():
             if now - last_frame < frame_gap:
                 if args.preview and cv2.waitKey(1) & 0xFF == ord("q"):
                     break
+                if popup and not args.preview:
+                    cv2.waitKey(1)  # let macOS draw the popup between analysed frames
                 continue
             last_frame = now
+            event = ""
+            capture = None
 
             rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
             result = landmarker.detect_for_video(
@@ -178,8 +215,13 @@ def main():
                 sh = (lm[s_i].x * w, lm[s_i].y * h)
                 hip = (lm[h_i].x * w, lm[h_i].y * h)
 
-                if min(lm[e_i].visibility, lm[s_i].visibility) > 0.5:
-                    raw = angle_from_vertical(ear, sh)
+                raw = angle_from_vertical(ear, sh)
+                # Skip shapes that can't be a seated person (empty chair, walking past, reaching)
+                plausible = (min(lm[e_i].visibility, lm[s_i].visibility) > 0.7
+                             and ear[1] < sh[1] and raw <= MAX_NECK)
+                if not plausible:
+                    smooth = None
+                else:
                     smooth = raw if smooth is None else 0.7 * smooth + 0.3 * raw
                     neck = smooth
 
@@ -194,9 +236,12 @@ def main():
                         if neck > baseline + args.slack:
                             bad_since = bad_since or now
                             status = "slouching"
-                            if now - bad_since >= args.hold and now - last_nudge >= args.cooldown:
-                                mins = int((now - bad_since) // 60) or 1
-                                notify("Sit tall", f"Head's been forward for {mins} min. Roll your shoulders back.")
+                            if now - bad_since >= args.hold and now - last_nudge >= args.cooldown and not popup:
+                                secs = int(now - bad_since)
+                                took = f"{secs // 60} min" if secs >= 60 else f"{secs}s"
+                                notify("Sit tall", f"Head's been forward for {took}. Roll your shoulders back.")
+                                event = "nudge"
+                                capture = "bad"
                                 last_nudge = now
                                 if args.popup and not popup:
                                     popup = True
@@ -207,25 +252,56 @@ def main():
                             status = "good"
                             bad_since = None
 
-                if args.preview or popup:
+                if (args.captures and neck is not None and args.sample_every > 0
+                        and now - last_sample >= args.sample_every * 60 and capture is None):
+                    capture, last_sample = "sample_" + status, now
+                if (args.preview or popup or capture) and neck is not None:
                     color = {"good": (80, 180, 80), "drifting": (0, 165, 255)}.get(status, (40, 40, 230))
                     pts = [tuple(map(int, p)) for p in (ear, sh, hip)]
                     cv2.polylines(frame, [np.array(pts, dtype=np.int32)], False, color, 3)
                     for p in pts:
                         cv2.circle(frame, p, 7, color, -1)
 
+            if capture and args.captures:
+                save_capture(args.captures, frame, capture, neck)
+
+            if neck is not None and args.break_after > 0:
+                if sitting_since is None or now - last_seen >= args.break_min * 60:  # back from a break
+                    sitting_since, last_break_nudge = now, None
+                sat = now - sitting_since
+                if sat >= args.break_after * 60 and (
+                        last_break_nudge is None or now - last_break_nudge >= args.break_repeat * 60):
+                    notify("Take a break", f"You've been sitting for {int(sat // 60)} min. "
+                                           f"Stand up and move for {args.break_min:.0f} min.")
+                    last_break_nudge = now
+                    event = event or "break"
+
+            if neck is not None:
+                last_seen = now
+            elif now - last_seen > 5:
+                bad_since = None  # away from the desk: start the slouch timer fresh on return
+
             if popup:
-                if neck is not None:
-                    last_seen = now
-                good_since = (good_since or now) if status == "good" else None
-                fixed = good_since is not None and now - good_since >= 1.5
+                # Countdown starts at the first green frame and only restarts if you slouch again;
+                # flickering between green and orange right at the line doesn't reset it.
+                if status == "slouching":
+                    good_since = None
+                elif status == "good":
+                    good_since = good_since or now
+                fixed = good_since is not None and now - good_since >= args.linger
                 if fixed or now - last_seen > 5:  # corrected, or left the frame
                     close_popup()
                     popup, good_since = False, None
+                    event = "close"
+                    if fixed and args.captures:
+                        save_capture(args.captures, frame, "good", neck)
                     print(f"[{time.strftime('%H:%M:%S')}] popup closed: {'corrected' if fixed else 'nobody in view'}")
                 else:
                     show_popup(frame, neck, baseline + args.slack * 0.6, baseline + args.slack, popup_first)
                     popup_first = False
+
+            if trace:
+                trace.write(f"{time.time():.3f},{status},{'' if neck is None else f'{neck:.1f}'},{int(popup)},{event}\n")
 
             if args.preview:
                 label = status if neck is None else f"{status}  neck {neck:.0f} deg"
@@ -244,6 +320,8 @@ def main():
         cap.release()
         cv2.destroyAllWindows()
         landmarker.close()
+        if trace:
+            trace.close()
 
 
 if __name__ == "__main__":
