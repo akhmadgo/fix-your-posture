@@ -1,15 +1,15 @@
 # Fix your posture
 
 <p align="center">
-  <img src="assets/posture-demo.gif" alt="An orange cat slouches at his desk, gets a 'Sit tall' notification, and sits back up" width="720">
+  <a href="assets/trailer.mp4"><img src="assets/trailer.gif" alt="A man works at his desk, sinks toward the screen as the day passes, sees himself in a red camera window, and sits back up" width="720"></a>
 </p>
 
-<p align="center"><a href="assets/posture-demo.mp4">Watch the demo with sound</a> · <em>illustration of how it works</em></p>
+<p align="center"><a href="assets/trailer.mp4">Watch the trailer with sound (49 seconds)</a> · <a href="assets/posture-demo.mp4">the cat version</a><br><em>Animations that show how it works, not recordings of the app</em></p>
 
 Put your phone on a tripod beside your desk. It watches you from the side, tracks your
 ear, shoulder and hip with [MediaPipe](https://developers.google.com/mediapipe), and pops a
 macOS notification when your head has been forward too long. With `--popup`, a live camera
-view opens too, so you can see your posture and watch it turn green as you fix it.
+view opens if you're still slouching 10 seconds later, so you can see your posture and watch it turn green as you fix it.
 
 - **Private:** everything runs on your Mac, and no video is saved or uploaded. Posture
   photos are saved only if you turn on `--captures`, and they stay on your Mac.
@@ -22,7 +22,7 @@ view opens too, so you can see your posture and watch it turn green as you fix i
    (or you set a target with `--baseline`; see [Medical target](#medical-target)).
 2. Each frame, it measures how far your ear sits ahead of your shoulder.
 3. If that stays past your limit for long enough (a minute by default), you get a nudge.
-4. With `--popup`, a live view opens: red while you slouch, orange as you get close,
+4. With `--popup`, if you're still slouching 10 seconds after the nudge, a live view opens: red while you slouch, orange as you get close,
    green once you're upright. It stays green for a few seconds so you can see good form,
    then closes.
 5. After 45 minutes of sitting it reminds you to take a break.
@@ -75,7 +75,8 @@ notification may ask permission too (it shows up as Script Editor).
 
 | Flag | Default | What it does |
 |---|---|---|
-| `--popup` | off | on each nudge, also show a live view: a bar shrinks as you sit up, and it closes once you're upright |
+| `--popup` | off | if you're still slouching after a nudge, show a live view: a bar shrinks as you sit up, and it closes once you're upright |
+| `--escalate` | 10 | seconds between the notification and that live view (0 = both at once) |
 | `--linger` | 8 | seconds the popup stays open, showing good form, after you sit up |
 | `--baseline` | off | use a known upright neck angle and skip calibration; redo it if the camera or chair moves |
 | `--calibrate` | 8 | seconds to sit up straight at start to set your baseline |

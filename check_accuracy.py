@@ -242,6 +242,7 @@ def main():
     ap.add_argument("--slack", type=float, default=6, help="the coach's current slack")
     ap.add_argument("--speed", type=float, default=1, help=argparse.SUPPRESS)  # tests only
     ap.add_argument("--desk", help=argparse.SUPPRESS)  # tests only: "x,y" in camera pixels
+    ap.add_argument("--out", help="where to save the report (default: accuracy_report.json next to this script)")
     args = ap.parse_args()
 
     pc.ensure_model()
@@ -364,7 +365,7 @@ def main():
         landmarker.close()
 
     report = analyse(data, args.baseline, args.slack)
-    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "accuracy_report.json")
+    path = args.out or os.path.join(os.path.dirname(os.path.abspath(__file__)), "accuracy_report.json")
     with open(path, "w") as f:
         json.dump(report, f, indent=2)
     print(json.dumps(report, indent=2))
