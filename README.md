@@ -1,7 +1,7 @@
 # Fix your posture
 
 <p align="center">
-  <a href="assets/trailer.mp4"><img src="assets/trailer.gif" alt="A man works at his desk, sinks toward the screen as the day passes, gets a ping, sees himself in a red camera window, and sits back up while his cat watches" width="720"></a>
+  <a href="assets/trailer.mp4"><img src="assets/trailer.gif" alt="A man at a desk talks to Claude Code, sinks toward the screen, gets a ping, sees himself in a red camera window, and sits back up while his cat watches" width="720"></a>
 </p>
 
 <p align="center"><a href="assets/trailer.mp4">Watch the trailer with sound (58 seconds)</a> · <a href="assets/posture-demo.mp4">the cat version</a><br><em>Animations that show how it works, not recordings of the app</em></p>
@@ -125,6 +125,13 @@ python report.py
 One row per day: time at the desk, % of it in good posture, median neck angle, nudges
 per hour and seconds to correct. Improving looks like the first going up and the rest
 going down. Photos are in `captures/<date>/`, readable only by your Mac account.
+
+## Trailer credits
+The trailer is computer-made in Blender. The man, the room and the cat are 3D models, and the report numbers are examples.
+- Cat: [3D scan of Dan Dan Cat](https://sketchfab.com/3d-models/6fd942297dc34b6cb12dca4be2710b80) by yiuvince, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), with fur, eyes and movement added
+- Man: [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), MIT, with hair and eyes added
+- Room and light: [Poly Haven](https://polyhaven.com), CC0
+- Key sounds: "IBM M2 sound" by Anonimski, Wikimedia Commons, CC0. The music is calculated by a script.
 
 ## License
 
