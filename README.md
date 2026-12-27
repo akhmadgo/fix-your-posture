@@ -1,10 +1,10 @@
 # Fix your posture
 
 <p align="center">
-  <a href="assets/trailer.mp4"><img src="assets/trailer.gif" alt="A man works at his desk, sinks toward the screen as the day passes, sees himself in a red camera window, and sits back up" width="720"></a>
+  <a href="assets/trailer.mp4"><img src="assets/trailer.gif" alt="A man works at his desk, sinks toward the screen as the day passes, gets a ping, sees himself in a red camera window, and sits back up while his cat watches" width="720"></a>
 </p>
 
-<p align="center"><a href="assets/trailer.mp4">Watch the trailer with sound (49 seconds)</a> · <a href="assets/posture-demo.mp4">the cat version</a><br><em>Animations that show how it works, not recordings of the app</em></p>
+<p align="center"><a href="assets/trailer.mp4">Watch the trailer with sound (58 seconds)</a> · <a href="assets/posture-demo.mp4">the cat version</a><br><em>Animations that show how it works, not recordings of the app</em></p>
 
 Put your phone on a tripod beside your desk. It watches you from the side, tracks your
 ear, shoulder and hip with [MediaPipe](https://developers.google.com/mediapipe), and pops a
