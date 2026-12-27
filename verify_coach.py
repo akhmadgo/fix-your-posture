@@ -6,7 +6,7 @@ Start the coach with --trace, then run this. A guide window walks you through
 five situations and afterwards scores what the coach actually did in each:
 
     python posture_coach.py --camera 1 --popup ... --trace trace.csv
-    python verify_coach.py --trace trace.csv --hold 10 --linger 8
+    python verify_coach.py --trace trace.csv --hold 10 --escalate 10 --linger 8
 
 Only numbers are saved (verify_report.json). No images or video.
 """
@@ -84,7 +84,7 @@ def load_trace(path):
     return rows
 
 
-def score(steps, rows, hold, linger, settle=3.0):
+def score(steps, rows, hold, linger, escalate=0.0, settle=3.0):
     """Compare what the coach did in each step with what it should have done."""
     res = {}
     span = lambda s, e: [r for r in rows if s <= r["t"] < e]
@@ -109,9 +109,14 @@ def score(steps, rows, hold, linger, settle=3.0):
             first_slouch = next((r["t"] for r in allf if r["status"] == "slouching"), None)
             delay = round(nudges[0] + start - first_slouch, 1) if nudges and first_slouch else None
             st["ping_after_slouch_s"] = delay
-            st["popup_open_after_ping"] = any(r["popup"] for r in allf if nudges and r["t"] - start > nudges[0])
-            st["pass"] = delay is not None and hold - 0.5 <= delay <= hold + 3 and st["popup_open_after_ping"]
-            st["expected"] = f"ping and popup about {hold:.0f}s after the slouch starts"
+            opened = next((r["t"] - start for r in allf if r["popup"] and nudges and r["t"] - start >= nudges[0]), None)
+            st["popup_after_ping_s"] = round(opened - nudges[0], 1) if opened is not None else None
+            gap = st["popup_after_ping_s"]
+            st["pass"] = (delay is not None and hold - 0.5 <= delay <= hold + 3
+                          and gap is not None and escalate - 0.5 <= gap <= escalate + 2.5)
+            st["expected"] = (f"notification about {hold:.0f}s after the slouch starts, "
+                              f"then the camera popup about {escalate:.0f}s later" if escalate > 0 else
+                              f"ping and popup about {hold:.0f}s after the slouch starts")
         elif key == "fix":
             first_good = next((r["t"] for r in allf if r["status"] == "good"), None)
             st["popup_open_for_s_after_good"] = round(closes[0] + start - first_good, 1) if closes and first_good else None
@@ -131,10 +136,13 @@ def main():
     ap.add_argument("--trace", required=True, help="the CSV the coach is writing with --trace")
     ap.add_argument("--hold", type=float, default=10)
     ap.add_argument("--linger", type=float, default=8)
+    ap.add_argument("--escalate", type=float, default=10, help="the coach's --escalate (0 = popup with the notification)")
     args = ap.parse_args()
-    steps = guide(STEPS)
+    # the slouch step must last long enough for the notification and then the popup
+    plan = [(k, t, max(d, args.hold + args.escalate + 6) if k == "forward" else d) for k, t, d in STEPS]
+    steps = guide(plan)
     time.sleep(1.5)  # let the coach write its last decisions
-    report = score(steps, load_trace(args.trace), args.hold, args.linger)
+    report = score(steps, load_trace(args.trace), args.hold, args.linger, args.escalate)
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "verify_report.json")
     with open(path, "w") as f:
         json.dump(report, f, indent=2)

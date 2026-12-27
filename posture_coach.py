@@ -130,6 +130,8 @@ def main():
     ap.add_argument("--preview", action="store_true", help="show a window with the tracking overlay")
     ap.add_argument("--popup", action="store_true", help="on each nudge, also show a live view until you sit up")
     ap.add_argument("--linger", type=float, default=8, help="seconds the popup stays after you sit up")
+    ap.add_argument("--escalate", type=float, default=10,
+                    help="seconds after the notification, still slouching, before the camera popup opens (0 = both at once)")
     ap.add_argument("--slack", type=float, default=12, help="degrees past your baseline that count as slouching")
     ap.add_argument("--hold", type=float, default=60, help="seconds of slouching before a nudge")
     ap.add_argument("--cooldown", type=float, default=300, help="min seconds between nudges")
@@ -170,6 +172,7 @@ def main():
     calib, baseline = [], args.baseline
     smooth = None
     bad_since = None
+    nudged_at = None  # when this slouch got its notification; cleared once you sit up
     last_nudge = 0.0
     popup = False
     good_since = None
@@ -236,21 +239,27 @@ def main():
                         if neck > baseline + args.slack:
                             bad_since = bad_since or now
                             status = "slouching"
-                            if now - bad_since >= args.hold and now - last_nudge >= args.cooldown and not popup:
+                            # Stage 1: a gentle notification. Stage 2: if you're still slouching
+                            # `escalate` seconds later, open the camera popup so you can see it.
+                            if (nudged_at is None and not popup and now - bad_since >= args.hold
+                                    and now - last_nudge >= args.cooldown):
                                 secs = int(now - bad_since)
                                 took = f"{secs // 60} min" if secs >= 60 else f"{secs}s"
-                                notify("Sit tall", f"Head's been forward for {took}. Roll your shoulders back.")
+                                notify("Sit tall", f"Head's been forward for {took}. Tuck your chin back.")
                                 event = "nudge"
                                 capture = "bad"
-                                last_nudge = now
-                                if args.popup and not popup:
-                                    popup = True
-                                    popup_first = True
+                                last_nudge = nudged_at = now
+                            if (args.popup and not popup and nudged_at is not None
+                                    and now - nudged_at >= args.escalate):
+                                popup = True
+                                popup_first = True
+                                event = event or "popup"
+                                print(f"[{time.strftime('%H:%M:%S')}] still slouching {args.escalate:.0f}s after the nudge: showing the camera")
                         elif neck > baseline + args.slack * 0.6:
                             status = "drifting"
                         else:
                             status = "good"
-                            bad_since = None
+                            bad_since = nudged_at = None
 
                 if (args.captures and neck is not None and args.sample_every > 0
                         and now - last_sample >= args.sample_every * 60 and capture is None):
@@ -279,7 +288,7 @@ def main():
             if neck is not None:
                 last_seen = now
             elif now - last_seen > 5:
-                bad_since = None  # away from the desk: start the slouch timer fresh on return
+                bad_since = nudged_at = None  # away from the desk: start the slouch timer fresh on return
 
             if popup:
                 # Countdown starts at the first green frame and only restarts if you slouch again;
